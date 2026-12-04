@@ -1,0 +1,13 @@
+node_modules/
+server/dist/
+server/public/
+*.log
+.env
+.env.*
+!.env.example
+chronicler-collab.env
+
+.env
+.env.*
+!.env.example
+chronicler-collab.env

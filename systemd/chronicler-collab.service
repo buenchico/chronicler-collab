@@ -1,0 +1,20 @@
+[Unit]
+Description=Chronicler Collaborative Markdown Server
+After=network.target
+
+[Service]
+Type=simple
+User=chronicler
+Group=chronicler
+WorkingDirectory=/opt/chronicler-collab
+EnvironmentFile=/etc/chronicler-collab.env
+ExecStart=/usr/bin/node /opt/chronicler-collab/server/dist/index.js
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
