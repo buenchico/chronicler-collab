@@ -1,0 +1,28 @@
+name: Windows and Linux compatibility
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+        node: [22, 24]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: chronicler collab
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: chronicler collab
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: node --test tests/vault.test.mjs tests/http.test.mjs

@@ -1,4 +1,5 @@
 import chokidar from "chokidar";
+import path from "node:path";
 import { config } from "./config.js";
 import { readMarkdown, safeRelativePath } from "./vault.js";
 import { activeDocs } from "./collaboration.js";
@@ -18,9 +19,12 @@ export async function startWatcher(): Promise<void> {
     ]
   });
 
-  watcher.on("add", file => void handleFile(file));
-  watcher.on("change", file => void handleFile(file));
-  watcher.on("unlink", file => handleUnlink(file));
+  watcher.on("add", file => void handleFile(file).catch(error => console.error("Vault watcher:", error)));
+  watcher.on("change", file => void handleFile(file).catch(error => console.error("Vault watcher:", error)));
+  watcher.on("unlink", file => {
+    try { handleUnlink(file); }
+    catch (error) { console.error("Vault watcher:", error); }
+  });
   watcher.on("error", error => console.error("Vault watcher:", error));
 
   console.log(`Watching vault: ${config.vault}`);
@@ -57,12 +61,16 @@ async function handleFile(file: string): Promise<void> {
 
 function handleUnlink(file: string): void {
   if (file.toLowerCase().endsWith(".md")) {
-    console.warn(`Markdown file disappeared: ${toRelative(file)}`);
+    const relative = toRelative(file);
+    lastSeen.delete(relative);
+    console.warn(`Markdown file disappeared: ${relative}`);
   }
 }
 
 function toRelative(file: string): string {
-  const root = config.vault.endsWith("/") ? config.vault : `${config.vault}/`;
-  if (!file.startsWith(root)) throw new Error(`Path outside vault: ${file}`);
-  return safeRelativePath(file.slice(root.length).split("\\").join("/"));
+  const relative = path.relative(config.vault, file);
+  if (relative === ".." || relative.startsWith(".." + path.sep) || path.isAbsolute(relative)) {
+    throw new Error("Path outside vault: " + file);
+  }
+  return safeRelativePath(relative.split(path.sep).join("/"));
 }

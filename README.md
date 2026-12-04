@@ -84,9 +84,15 @@ authoritative and replaces the shared text.
 That is the one part I would improve next: a three-way merge based on the last
 disk snapshot, external disk content, and current Yjs text.
 
+## Windows 11
+
+Native Windows setup is supported by `setup-windows.cmd` and
+`start-windows.cmd`. See [Windows installation and testing](README-WINDOWS.md).
+The Linux installation and systemd service remain available.
+
 ## Requirements
 
-Node.js 22 or newer.
+Node.js 22.12 or newer (Node.js 24 LTS recommended).
 
 Mageia 10 currently ships Node.js 22 packages, and Hocuspocus 4 requires
 Node.js 22+.

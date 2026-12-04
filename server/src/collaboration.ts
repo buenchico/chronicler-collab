@@ -1,10 +1,11 @@
 import * as Y from "yjs";
 import { Server } from "@hocuspocus/server";
 import { config } from "./config.js";
-import { readMarkdown, safeRelativePath, writeMarkdown, mayAccess, listTree, createEntry, resolveMedia } from "./vault.js";
+import { readMarkdown, safeRelativePath, writeMarkdown, mayAccess, listTree, createEntry, resolveMedia, assertWindowsDocumentPath } from "./vault.js";
 import { authenticate, login } from "./security.js";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const activeDocs = new Map<string, Y.Doc>();
 
@@ -30,6 +31,10 @@ export const collaborationServer = new Server({
     if (!session) throw new Error("Not authenticated");
     const relative = documentPath(documentName);
     if (!mayAccess(relative, session.user)) throw new Error("Access denied");
+    if (process.platform === "win32") {
+      if (documentName !== relative) throw new Error("Use the listed document path");
+      await assertWindowsDocumentPath(relative);
+    }
     return { user: { name: session.user } };
   },
 
@@ -169,14 +174,14 @@ async function serveStatic(
   response: import("node:http").ServerResponse
 ) {
   const publicRoot = path.resolve(
-    path.dirname(new URL(import.meta.url).pathname),
+    path.dirname(fileURLToPath(import.meta.url)),
     "../public"
   );
   const relative = pathname === "/" ? "index.html" : pathname.slice(1);
   const target = path.resolve(publicRoot, relative);
   const relativeToRoot = path.relative(publicRoot, target);
 
-  if (relativeToRoot.startsWith("..") || path.isAbsolute(relativeToRoot)) {
+  if (relativeToRoot === ".." || relativeToRoot.startsWith(".." + path.sep) || path.isAbsolute(relativeToRoot)) {
     response.writeHead(400);
     response.end("Bad path");
     return;

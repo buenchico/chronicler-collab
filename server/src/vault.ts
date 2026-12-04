@@ -8,10 +8,19 @@ export function safeRelativePath(value: string): string {
   if (
     value.includes("\0") ||
     normalized === "." ||
+    normalized === ".." ||
     normalized.startsWith("../") ||
     normalized.includes("/../") ||
     normalized.startsWith("/")
   ) throw new Error("Invalid path");
+  if (process.platform === "win32") {
+    for (const segment of normalized.split("/")) {
+      if (/[<>:"|?*\x00-\x1f]/.test(segment) || /[. ]$/.test(segment) ||
+          /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?: *\.|$)/i.test(segment)) {
+        throw new Error("Invalid Windows path");
+      }
+    }
+  }
   return normalized;
 }
 
@@ -19,7 +28,7 @@ export function absolutePath(relative: string): string {
   const safe = safeRelativePath(relative);
   const absolute = path.resolve(config.vault, safe);
   const relativeToVault = path.relative(config.vault, absolute);
-  if (relativeToVault.startsWith("..") || path.isAbsolute(relativeToVault)) {
+  if (relativeToVault === ".." || relativeToVault.startsWith(".." + path.sep) || path.isAbsolute(relativeToVault)) {
     throw new Error("Path escapes vault");
   }
   return absolute;
@@ -41,9 +50,14 @@ export async function writeMarkdown(relative: string, content: string): Promise<
 }
 
 export function mayAccess(relative: string, username: string): boolean {
-  if (username === config.masterUser) return true;
   const safe = safeRelativePath(relative);
-  return !config.masterOnlyDirs.some(dir => safe === dir || safe.startsWith(dir + "/"));
+  if (username === config.masterUser) return true;
+  const compare = (value: string) => process.platform === "win32" ? value.toLowerCase() : value;
+  const candidate = compare(safe);
+  return !config.masterOnlyDirs.some(dir => {
+    const restricted = compare(dir);
+    return candidate === restricted || candidate.startsWith(restricted + "/");
+  });
 }
 
 export async function listMarkdown(username: string): Promise<string[]> {
@@ -107,10 +121,25 @@ async function checkParents(relative: string): Promise<void> {
   const segments = relative.split("/");
   let current = config.vault;
   for (const part of segments.slice(0, -1)) {
+    if (process.platform === "win32" && !(await fs.readdir(current)).includes(part)) {
+      throw new Error("Use the exact listed folder name");
+    }
     current = path.join(current, part);
     const stat = await fs.lstat(current);
     if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error("Parent is not a normal directory");
   }
+}
+
+export async function assertWindowsDocumentPath(relative: string): Promise<void> {
+  if (process.platform !== "win32") return;
+  if (relative !== safeRelativePath(relative)) throw new Error("Use the listed document path");
+  await checkParents(relative);
+  const target = absolutePath(relative);
+  if (!(await fs.readdir(path.dirname(target))).includes(path.basename(target))) {
+    throw new Error("Select an existing Markdown file using its exact listed name");
+  }
+  const stat = await fs.lstat(target);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Not a regular Markdown file");
 }
 
 export async function createEntry(relative: string, type: "file" | "directory", username: string): Promise<string> {
